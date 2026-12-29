@@ -30,7 +30,20 @@ jobs:
           npm ci --omit=dev --no-audit --no-fund --prefix "$ACTION_DIR"
           args=(--out "$OUTPUT")
           if [ -f "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
-          node "$ACTION_DIR/src/cli.ts" "${args[@]}"
+          # Transient API/JSON failures should not publish partial output. Retry the
+          # whole generator a bounded number of times; still fail after the last try.
+          for attempt in 1 2 3; do
+            rm -rf -- "$OUTPUT"
+            if node "$ACTION_DIR/src/cli.ts" "${args[@]}"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Card generation failed after $attempt attempts" >&2
+              exit 1
+            fi
+            echo "Card generation failed; retrying (attempt $attempt of 3)" >&2
+            sleep "$((attempt * 10))"
+          done
       # The cards live on their own branch, as a single commit replaced on each change, so they
       # don't add to the history of your main branch.
       - name: Publish the cards on the cards branch
